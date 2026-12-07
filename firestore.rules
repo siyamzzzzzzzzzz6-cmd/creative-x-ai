@@ -1,0 +1,351 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email == 'tanvirshorov00@gmail.com')
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isValidStringList(val, maxItems, maxItemLen) {
+      return val is list &&
+        val.size() <= maxItems &&
+        (val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen));
+    }
+
+    function isValidUserProfile(data) {
+      return isValidString(data.userId, 1, 128) &&
+        isValidString(data.displayName, 1, 80) &&
+        isValidString(data.email, 3, 120) &&
+        data.role in ['creator', 'admin'] &&
+        (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 500)) &&
+        (!('specialty' in data) || isValidString(data.specialty, 0, 80)) &&
+        (!('hourlyRate' in data) || (data.hourlyRate is number && data.hourlyRate >= 0 && data.hourlyRate <= 10000)) &&
+        (!('bio' in data) || isValidString(data.bio, 0, 500)) &&
+        (!('skills' in data) || isValidStringList(data.skills, 12, 40));
+    }
+
+    function isValidCreativeProject(data, ownerUid) {
+      return data.userId == ownerUid &&
+        isValidString(data.title, 1, 120) &&
+        isValidString(data.studioType, 1, 40) &&
+        isValidString(data.category, 1, 60) &&
+        isValidString(data.summary, 0, 2000) &&
+        data.favorite is bool &&
+        (!('promptUsed' in data) || isValidString(data.promptUsed, 0, 2000)) &&
+        (!('tags' in data) || isValidStringList(data.tags, 10, 40)) &&
+        (!('localPreviewPath' in data) || isValidString(data.localPreviewPath, 0, 500)) &&
+        (!('metadataJson' in data) || isValidString(data.metadataJson, 0, 16000));
+    }
+
+    function isValidSavedPrompt(data, ownerUid) {
+      return data.userId == ownerUid &&
+        isValidString(data.title, 1, 120) &&
+        isValidString(data.category, 1, 60) &&
+        isValidString(data.promptText, 1, 2500) &&
+        isValidString(data.style, 1, 60) &&
+        data.favorite is bool;
+    }
+
+    function isValidFreelanceGig(data, ownerUid) {
+      return data.userId == ownerUid &&
+        isValidString(data.title, 1, 120) &&
+        isValidString(data.clientName, 1, 100) &&
+        isValidString(data.serviceType, 1, 60) &&
+        data.status in ['LEAD', 'IN_PROGRESS', 'REVIEW', 'COMPLETED'] &&
+        isValidString(data.deadlineLabel, 1, 60) &&
+        data.budgetUsd is number && data.budgetUsd >= 0 && data.budgetUsd <= 1000000 &&
+        isValidString(data.notes, 0, 2500) &&
+        (!('proposalDraft' in data) || isValidString(data.proposalDraft, 0, 5000)) &&
+        (!('invoiceNumber' in data) || isValidString(data.invoiceNumber, 0, 40));
+    }
+
+    function isValidLearningProgress(data, ownerUid) {
+      return data.userId == ownerUid &&
+        isValidString(data.moduleTitle, 1, 120) &&
+        isValidString(data.category, 1, 60) &&
+        data.completedLessons is int && data.completedLessons >= 0 && data.completedLessons <= 100 &&
+        data.totalLessons is int && data.totalLessons >= 1 && data.totalLessons <= 100 &&
+        data.completedLessons <= data.totalLessons &&
+        data.practiceSubmitted is bool;
+    }
+
+    function isValidAnnouncement(data) {
+      return isValidString(data.title, 1, 120) &&
+        isValidString(data.message, 1, 1000) &&
+        isValidString(data.category, 1, 40) &&
+        data.active is bool &&
+        isValidString(data.createdBy, 1, 128);
+    }
+
+    function isValidFeaturedTemplate(data) {
+      return isValidString(data.title, 1, 120) &&
+        isValidString(data.studioType, 1, 40) &&
+        isValidString(data.category, 1, 60) &&
+        isValidString(data.promptTemplate, 1, 2000) &&
+        isValidString(data.badge, 1, 30) &&
+        data.active is bool &&
+        isValidString(data.createdBy, 1, 128);
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.maintenanceMode is bool &&
+        isValidString(data.defaultTextModel, 1, 80) &&
+        isValidString(data.defaultImageModel, 1, 80) &&
+        isValidString(data.announcementBanner, 0, 300) &&
+        isValidString(data.updatedBy, 1, 128);
+    }
+
+    // Trusted Admin registry: read-only for matching user or existing admin; client writes blocked
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // User profile & PII isolation (owner or admin only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().role == 'creator' &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'role', 'specialty', 'hourlyRate', 'bio', 'skills', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+        isSignedIn() &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        (
+          (isOwner(userId) &&
+           incoming().role == existing().role &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'specialty', 'hourlyRate', 'bio', 'skills', 'updatedAt'])) ||
+          (isAdmin() &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'role', 'specialty', 'hourlyRate', 'bio', 'skills', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // User-scoped Creative Projects
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(projectId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['userId', 'title', 'studioType', 'category', 'summary', 'favorite', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'studioType', 'category', 'summary', 'promptUsed', 'tags', 'favorite', 'localPreviewPath', 'metadataJson', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidCreativeProject(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(projectId) &&
+          (isOwner(userId) || isAdmin()) &&
+          isValidCreativeProject(incoming(), existing().userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'studioType', 'category', 'summary', 'promptUsed', 'tags', 'favorite', 'localPreviewPath', 'metadataJson', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(projectId) && (isOwner(userId) || isAdmin());
+      }
+
+      // User-scoped Saved Prompts
+      match /prompts/{promptId} {
+        allow get: if isValidId(userId) && isValidId(promptId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(promptId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['userId', 'title', 'category', 'promptText', 'style', 'favorite', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'category', 'promptText', 'style', 'favorite', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidSavedPrompt(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(promptId) &&
+          (isOwner(userId) || isAdmin()) &&
+          isValidSavedPrompt(incoming(), existing().userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'promptText', 'style', 'favorite', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(promptId) && (isOwner(userId) || isAdmin());
+      }
+
+      // User-scoped Freelancing Gigs
+      match /freelanceGigs/{gigId} {
+        allow get: if isValidId(userId) && isValidId(gigId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(gigId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['userId', 'title', 'clientName', 'serviceType', 'status', 'deadlineLabel', 'budgetUsd', 'notes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'clientName', 'serviceType', 'status', 'deadlineLabel', 'budgetUsd', 'notes', 'proposalDraft', 'invoiceNumber', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidFreelanceGig(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(gigId) &&
+          (isOwner(userId) || isAdmin()) &&
+          isValidFreelanceGig(incoming(), existing().userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          (
+            isAdmin() ||
+            (existing().status != 'COMPLETED' &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'clientName', 'serviceType', 'status', 'deadlineLabel', 'budgetUsd', 'notes', 'proposalDraft', 'invoiceNumber', 'updatedAt']))
+          );
+
+        allow delete: if isValidId(userId) && isValidId(gigId) && (isOwner(userId) || isAdmin());
+      }
+
+      // User-scoped Learning Progress
+      match /learningProgress/{moduleId} {
+        allow get: if isValidId(userId) && isValidId(moduleId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(moduleId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['userId', 'moduleTitle', 'category', 'completedLessons', 'totalLessons', 'practiceSubmitted', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'moduleTitle', 'category', 'completedLessons', 'totalLessons', 'practiceSubmitted', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidLearningProgress(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(moduleId) &&
+          (isOwner(userId) || isAdmin()) &&
+          isValidLearningProgress(incoming(), existing().userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['moduleTitle', 'category', 'completedLessons', 'totalLessons', 'practiceSubmitted', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(moduleId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Admin-managed Announcements (signed-in read, admin write)
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(announcementId) &&
+        isAdmin() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['title', 'message', 'category', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'message', 'category', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidAnnouncement(incoming());
+
+      allow update: if isValidId(announcementId) &&
+        isAdmin() &&
+        isValidAnnouncement(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'category', 'active', 'updatedAt']);
+
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    // Admin-managed Featured Studio Templates (signed-in read, admin write)
+    match /featuredTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(templateId) &&
+        isAdmin() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['title', 'studioType', 'category', 'promptTemplate', 'badge', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'studioType', 'category', 'promptTemplate', 'badge', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidFeaturedTemplate(incoming());
+
+      allow update: if isValidId(templateId) &&
+        isAdmin() &&
+        isValidFeaturedTemplate(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'studioType', 'category', 'promptTemplate', 'badge', 'active', 'updatedAt']);
+
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    // Global Platform Config (signed-in read, admin write)
+    match /platformConfig/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(configId) &&
+        isAdmin() &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().keys().hasAll(['maintenanceMode', 'defaultTextModel', 'defaultImageModel', 'announcementBanner', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['maintenanceMode', 'defaultTextModel', 'defaultImageModel', 'announcementBanner', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidPlatformConfig(incoming());
+
+      allow update: if isValidId(configId) &&
+        isAdmin() &&
+        isValidPlatformConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['maintenanceMode', 'defaultTextModel', 'defaultImageModel', 'announcementBanner', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+  }
+}

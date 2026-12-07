@@ -1,0 +1,6 @@
+{
+  "name": "Creative X AI",
+  "description": "All-in-one AI creative studio and freelancing workspace for fashion, graphic design, photo editing, 3D concepts, audio, content, and project management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,176 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated creator profile and freelancing metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Creator display name" },
+        "email": { "type": "string", "description": "Verified account email" },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL" },
+        "role": { "type": "string", "enum": ["creator", "admin"], "description": "Access role" },
+        "specialty": { "type": "string", "description": "Primary creative discipline" },
+        "hourlyRate": { "type": "number", "description": "Freelance hourly rate in USD" },
+        "bio": { "type": "string", "description": "Short creator bio" },
+        "skills": { "type": "array", "description": "Bounded list of creative skills" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "CreativeProject": {
+      "title": "CreativeProject",
+      "description": "Saved creative studio project across any of the 12 Creative X AI studios.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "title": { "type": "string", "description": "Project title" },
+        "studioType": { "type": "string", "description": "Studio identifier" },
+        "category": { "type": "string", "description": "Sub-category within studio" },
+        "summary": { "type": "string", "description": "Project notes or generated copy" },
+        "promptUsed": { "type": "string", "description": "AI prompt used if applicable" },
+        "tags": { "type": "array", "description": "Up to 10 project tags" },
+        "favorite": { "type": "boolean", "description": "Whether project is starred" },
+        "localPreviewPath": { "type": "string", "description": "Optional device-local file path for rendered export" },
+        "metadataJson": { "type": "string", "description": "Optional serialized studio configuration" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "title", "studioType", "category", "summary", "favorite", "createdAt", "updatedAt"]
+    },
+    "SavedPrompt": {
+      "title": "SavedPrompt",
+      "description": "Saved AI prompt template from AI Prompt Studio.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "title": { "type": "string", "description": "Prompt title" },
+        "category": { "type": "string", "description": "Prompt category" },
+        "promptText": { "type": "string", "description": "Full prompt text" },
+        "style": { "type": "string", "description": "Target artistic style" },
+        "favorite": { "type": "boolean", "description": "Starred prompt flag" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "title", "category", "promptText", "style", "favorite", "createdAt", "updatedAt"]
+    },
+    "FreelanceGig": {
+      "title": "FreelanceGig",
+      "description": "Freelancing studio client project, proposal, and invoice tracker.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "title": { "type": "string", "description": "Project or deliverable title" },
+        "clientName": { "type": "string", "description": "Client or organization name" },
+        "serviceType": { "type": "string", "description": "Creative service category" },
+        "status": { "type": "string", "enum": ["LEAD", "IN_PROGRESS", "REVIEW", "COMPLETED"], "description": "Workflow stage" },
+        "deadlineLabel": { "type": "string", "description": "Target deadline label" },
+        "budgetUsd": { "type": "number", "description": "Quoted project budget in USD" },
+        "notes": { "type": "string", "description": "Scope and deliverable notes" },
+        "proposalDraft": { "type": "string", "description": "Optional AI-assisted proposal draft" },
+        "invoiceNumber": { "type": "string", "description": "Optional invoice reference code" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "title", "clientName", "serviceType", "status", "deadlineLabel", "budgetUsd", "notes", "createdAt", "updatedAt"]
+    },
+    "LearningProgress": {
+      "title": "LearningProgress",
+      "description": "User progress tracking across Learning Academy modules.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "moduleTitle": { "type": "string", "description": "Academy module title" },
+        "category": { "type": "string", "description": "Academy discipline" },
+        "completedLessons": { "type": "integer", "description": "Number of completed lessons" },
+        "totalLessons": { "type": "integer", "description": "Total lessons in module" },
+        "practiceSubmitted": { "type": "boolean", "description": "Practice task completion state" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "moduleTitle", "category", "completedLessons", "totalLessons", "practiceSubmitted", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Admin-managed studio announcement visible to signed-in creators.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Announcement headline" },
+        "message": { "type": "string", "description": "Announcement details" },
+        "category": { "type": "string", "description": "Announcement tag" },
+        "active": { "type": "boolean", "description": "Visibility toggle" },
+        "createdBy": { "type": "string", "description": "Admin UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["title", "message", "category", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FeaturedTemplate": {
+      "title": "FeaturedTemplate",
+      "description": "Admin-curated creative studio template and starter prompt.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Template name" },
+        "studioType": { "type": "string", "description": "Target creative studio" },
+        "category": { "type": "string", "description": "Template category" },
+        "promptTemplate": { "type": "string", "description": "Starter prompt or layout blueprint" },
+        "badge": { "type": "string", "description": "Short highlight badge" },
+        "active": { "type": "boolean", "description": "Published state" },
+        "createdBy": { "type": "string", "description": "Admin UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["title", "studioType", "category", "promptTemplate", "badge", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Admin-controlled global AI model defaults and studio flags.",
+      "type": "object",
+      "properties": {
+        "maintenanceMode": { "type": "boolean", "description": "Maintenance notice banner toggle" },
+        "defaultTextModel": { "type": "string", "description": "Active Gemini text/multimodal model" },
+        "defaultImageModel": { "type": "string", "description": "Active Gemini image generation model" },
+        "announcementBanner": { "type": "string", "description": "Top dashboard notice" },
+        "updatedBy": { "type": "string", "description": "Admin UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["maintenanceMode", "defaultTextModel", "defaultImageModel", "announcementBanner", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private creator profile and freelancing info"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CreativeProject" },
+      "description": "User-scoped creative studio projects"
+    },
+    "/users/{userId}/prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/SavedPrompt" },
+      "description": "User-scoped saved AI prompts"
+    },
+    "/users/{userId}/freelanceGigs/{gigId}": {
+      "schema": { "$ref": "#/entities/FreelanceGig" },
+      "description": "User-scoped freelancing projects, proposals, and invoices"
+    },
+    "/users/{userId}/learningProgress/{moduleId}": {
+      "schema": { "$ref": "#/entities/LearningProgress" },
+      "description": "User-scoped Learning Academy progress"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Admin-managed platform announcements"
+    },
+    "/featuredTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/FeaturedTemplate" },
+      "description": "Admin-managed studio templates"
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global platform configuration managed by admins"
+    }
+  }
+}
